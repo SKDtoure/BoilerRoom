@@ -97,7 +97,6 @@ const djBody = part("08", "DJbody");
 const leftArm = part("09", "DJleftarm", pct(L_SHOULDER.x, L_SHOULDER.y));
 const rightArm = part("09", "DJrightarm", pct(R_SHOULDER.x, R_SHOULDER.y));
 const head = part("10", "DJhead", pct(NECK.x, NECK.y));
-const glow = layer("layer11-BoilerRoom_glow");
 
 // Marquee: covers the painted "Now Playing" and scrolls text along the same curve
 stage.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}">
@@ -256,8 +255,6 @@ function frame(now) {
   speakers.forEach(sp => lit(sp.glow, k));
   lit(booth.glow, b); lit(djBody.glow, b); lit(head.glow, k);
   lit(leftArm.glow, s); lit(rightArm.glow, s);
-  glow.style.opacity = 0.45 + b * 0.55;
-  glow.style.filter = `brightness(${1 + b * 0.4})`;
   eq.style.transform = `scaleY(${0.8 + h * 0.3})`;
 
   decks.forEach((d, i) => {
