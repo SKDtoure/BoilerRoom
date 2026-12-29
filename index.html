@@ -30,20 +30,26 @@ const TRACKS = [
   "THREESIXTY - BACK2GETHER.m4a",
   "Zai Kowen - touch my hands.m4a"
 ];
-const SLOT = { left: 668, right: 980, y: 1725 };    // line the crossfader slides along
-let KNOB = { x: 648, y: 1725 };                     // switch position in its PNG (auto-detected on a web server)
-const HAND = { x: 612, y: 1695 };                   // fingertips of the DJ's right arm as drawn
+const SLOT = { left: 668, right: 980, y: 1819 };    // line the crossfader slides along
+let KNOB = { x: 648, y: 1819 };                     // switch position in its PNG (auto-detected on a web server)
+const HAND = { x: 612, y: 1789 };                   // fingertips of the DJ's right arm as drawn
 const GRIP = { x: -15, y: -25 };                    // fingertips relative to the switch
-const R_SHOULDER = { x: 430, y: 1030 };
-const L_SHOULDER = { x: 1040, y: 1010 };
-const NECK = { x: 900, y: 880 };
-const DISCS = [ { x: 322, y: 1728, rx: 158, ry: 119 }, { x: 1301, y: 1728, rx: 158, ry: 119 } ];
-const EQ_BASE = 1850;                               // bottom of the equalizer bars
-const SPEAKERS = [ { x: 300, y: 1650 }, { x: 1323, y: 1650 } ]; // base of each speaker
+const R_SHOULDER = { x: 430, y: 1124 };
+const L_SHOULDER = { x: 1040, y: 1104 };
+const NECK = { x: 900, y: 974 };
+const DISCS = [ { x: 322, y: 1822, rx: 158, ry: 119 }, { x: 1301, y: 1822, rx: 158, ry: 119 } ];
+const EQ_BASE = 1944;                               // bottom of the equalizer bars
+const SPEAKERS = [ { x: 300, y: 1744 }, { x: 1323, y: 1744 } ]; // base of each speaker
 const SQUASH = 0.07;                                // speaker squash and stretch amount
 const MARQUEE_DROP = 0;                             // raise this number to move the titles lower
 const FADE = 130;                                   // width of the feathered marquee edges
-const SPIN = 200;                                   // degrees per second (33 rpm)
+const SPIN = 200;
+const PARALLAX = 1;                                 // 0 = off, 2 = twice as deep
+const TILT_RANGE = 20;                              // degrees of tilt for the full effect
+const SMOKE_SECONDS = 14;                           // time for a puff to rise; higher = gentler
+const SMOKE_STRENGTH = 0.65;
+// Top surface of the booth, where the gloss appears
+const BOOTH_TOP = [[255,1698],[420,1755],[812,1806],[1100,1772],[1368,1698],[1540,1968],[1200,2140],[812,2212],[420,2140],[85,1968]];                                   // degrees per second (33 rpm)
 
 /* ============ CODE ============ */
 const W = 1623, H = 2296;
@@ -91,29 +97,75 @@ const discs = DISCS.map(d => {
   img.style.clipPath = `ellipse(${d.rx / W * 100}% ${d.ry / H * 100}% at ${pct(d.x, d.y)})`;
   return img;
 });
+const gloss = document.createElement("div");
+gloss.style.cssText = `clip-path:polygon(${BOOTH_TOP.map(p => `${p[0] / W * 100}% ${p[1] / H * 100}%`)});mix-blend-mode:screen;background-size:300% 100%;background-image:linear-gradient(105deg,transparent 40%,#40e0ff30 45%,#ffffff70 49%,#ff60d038 53%,#ffd04020 56%,transparent 61%)`;
+stage.appendChild(gloss);
 const knob = layer("layer06-BoilerRoom_crossfader");
-layer("layer07-BoilerRoom_logo");
-const djBody = part("08", "DJbody");
-const leftArm = part("09", "DJleftarm", pct(L_SHOULDER.x, L_SHOULDER.y));
-const rightArm = part("09", "DJrightarm", pct(R_SHOULDER.x, R_SHOULDER.y));
-const head = part("10", "DJhead", pct(NECK.x, NECK.y));
-
 // Marquee: covers the painted "Now Playing" and scrolls text along the same curve
 stage.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}">
-  <path d="M385 1965 Q812 2105 1270 1965 L1185 2135 Q812 2245 450 2135 Z" fill="#5357ad"/>
+  <path d="M385 2059 Q812 2199 1270 2059 L1185 2229 Q812 2339 450 2229 Z" fill="#5357ad"/>
   <defs>
     <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="400" x2="1225" y1="0" y2="0">
       <stop offset="0" stop-color="#000"/><stop offset="${FADE / 825}" stop-color="#fff"/>
       <stop offset="${1 - FADE / 825}" stop-color="#fff"/><stop offset="1" stop-color="#000"/>
     </linearGradient>
     <mask id="edges" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">
-      <path d="M385 1965 Q812 2105 1270 1965 L1185 2135 Q812 2245 450 2135 Z" fill="url(#fade)"/>
+      <path d="M385 2059 Q812 2199 1270 2059 L1185 2229 Q812 2339 450 2229 Z" fill="url(#fade)"/>
     </mask>
   </defs>
-  <path id="curve" d="M400 ${2085 + MARQUEE_DROP} Q812 ${2240 + MARQUEE_DROP} 1225 ${2085 + MARQUEE_DROP}" fill="none"/>
+  <path id="curve" d="M400 ${2179 + MARQUEE_DROP} Q812 ${2334 + MARQUEE_DROP} 1225 ${2179 + MARQUEE_DROP}" fill="none"/>
   <g mask="url(#edges)"><text font-size="105" font-weight="700" fill="#aac4ff"><textPath href="#curve" id="marquee">NOW PLAYING</textPath></text></g>
 </svg>`);
 const marquee = document.getElementById("marquee");
+
+// Three staggered copies of the smoke rise from the bottom
+const smoke = document.createElement("div");
+stage.appendChild(smoke);
+const puffs = [0, 1, 2].map(() => {
+  const img = layer("layer07-BoilerRoom_smoke", "50% 100%", smoke);
+  img.style.maskImage = img.style.webkitMaskImage = "linear-gradient(to top, transparent, #000 22%)";
+  return img;
+});
+const logo = layer("layer08-BoilerRoom_logo");
+const djBody = part("09", "DJbody");
+const leftArm = part("10", "DJleftarm", pct(L_SHOULDER.x, L_SHOULDER.y));
+const rightArm = part("10", "DJrightarm", pct(R_SHOULDER.x, R_SHOULDER.y));
+const head = part("11", "DJhead", pct(NECK.x, NECK.y));
+
+
+// Parallax: booth and DJ share one depth so hands, discs and switch stay aligned
+const BOOTH_DEPTH = 16;
+const depths = new Map([[stage.firstElementChild, -8], [speakers[0].parentNode, 7], [speakers[1].parentNode, 7],
+  [notes, 34], [smoke, 30], [logo, 4], [head, 20]]);
+const layers = [...stage.children].map(el => [el, depths.has(el) ? depths.get(el) : BOOTH_DEPTH]);
+const tilt = { x: 0, y: 0 }, shift = { x: 0, y: 0 };
+
+let base = null, sensor = false, listening = false;
+function onTilt(e) {
+  if (e.gamma === null || e.beta === null) return;
+  sensor = true;
+  const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  const [rx, ry] = angle === 90 ? [e.beta, -e.gamma] : angle === 270 || angle === -90 ? [-e.beta, e.gamma] : [e.gamma, e.beta];
+  if (!base) base = [rx, ry];
+  tilt.x = clamp((rx - base[0]) / TILT_RANGE, -1, 1);
+  tilt.y = clamp((ry - base[1]) / TILT_RANGE, -1, 1);
+}
+window.addEventListener("orientationchange", () => base = null);
+// iPhone only grants motion access from a tap, so ask on the first one
+stage.addEventListener("click", async () => {
+  if (listening) return;
+  listening = true;
+  try {
+    const O = window.DeviceOrientationEvent;
+    if (O && O.requestPermission && await O.requestPermission() !== "granted") return;
+    window.addEventListener("deviceorientation", onTilt);
+  } catch (e) { listening = false; }
+});
+window.addEventListener("pointermove", e => {   // mouse preview on a computer
+  if (sensor || e.pointerType !== "mouse") return;
+  tilt.x = e.clientX / innerWidth * 2 - 1;
+  tilt.y = e.clientY / innerHeight * 2 - 1;
+});
 
 // Find the switch inside its PNG (browsers block this for files opened from disk)
 knob.addEventListener("load", () => {
@@ -186,7 +238,8 @@ function shuffle(deck) {
 /* ---------- Touch, mouse, keys ---------- */
 const point = e => {
   const r = stage.getBoundingClientRect();
-  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  return { x: (e.clientX - r.left) / r.width * W - shift.x * BOOTH_DEPTH * PARALLAX,
+           y: (e.clientY - r.top) / r.height * H - shift.y * BOOTH_DEPTH * PARALLAX };
 };
 let dragging = false, downAt = null;
 const setMix = x => { mix = clamp((x - SLOT.left) / (SLOT.right - SLOT.left), 0, 1); applyMix(); };
@@ -256,6 +309,17 @@ function frame(now) {
   lit(booth.glow, b); lit(djBody.glow, b); lit(head.glow, k);
   lit(leftArm.glow, s); lit(rightArm.glow, s);
   eq.style.transform = `scaleY(${0.8 + h * 0.3})`;
+
+  shift.x += (tilt.x - shift.x) * Math.min(1, dt * 6);
+  shift.y += (tilt.y - shift.y) * Math.min(1, dt * 6);
+  layers.forEach(([el, d]) => el.style.translate = `${shift.x * d * PARALLAX * px}px ${shift.y * d * PARALLAX * px}px`);
+  gloss.style.backgroundPosition = `${50 - shift.x * 38 - shift.y * 12}% 0`;
+
+  puffs.forEach((img, i) => {
+    const p = (t / SMOKE_SECONDS + i / 3) % 1;
+    img.style.opacity = Math.sin(Math.PI * p) * SMOKE_STRENGTH;
+    img.style.transform = `translate(${Math.sin(p * 5 + i * 2) * 25 * px}px, ${(0.14 - p * 0.42) * H * px}px) scale(${(i === 1 ? -1 : 1) * (1 + p * 0.18)}, ${1 + p * 0.18})`;
+  });
 
   decks.forEach((d, i) => {
     d.speed += ((playing && !d.el.paused ? SPIN : 0) - d.speed) * Math.min(1, dt * 4);
