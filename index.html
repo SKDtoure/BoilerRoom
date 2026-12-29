@@ -13,7 +13,7 @@
     touch-action: none; user-select: none; -webkit-user-select: none;
     -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   }
-  .stage img, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .stage div, .stage img, .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #status { position: fixed; left: 16px; right: 16px; bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; font-size: 14px; }
 </style>
 </head>
@@ -24,10 +24,11 @@
 <script>
 /* ============ EDIT THESE (all positions are pixels on a 1623 x 2296 canvas) ============ */
 const TRACKS = [
-  "berryblue - POISON FLIP (LeeJi Remix).m4a",
   "Corrout - personagroove4.m4a",
   "ItoShin - ItoShin - Rush.m4a",
-  "Remlarr - Electroptysis.m4a"
+  "Remlarr - Electroptysis.m4a",
+  "THREESIXTY - BACK2GETHER.m4a",
+  "Zai Kowen - touch my hands.m4a"
 ];
 const SLOT = { left: 668, right: 980, y: 1725 };    // line the crossfader slides along
 let KNOB = { x: 648, y: 1725 };                     // switch position in its PNG (auto-detected on a web server)
@@ -38,6 +39,10 @@ const L_SHOULDER = { x: 1040, y: 1010 };
 const NECK = { x: 900, y: 880 };
 const DISCS = [ { x: 322, y: 1728, rx: 158, ry: 119 }, { x: 1301, y: 1728, rx: 158, ry: 119 } ];
 const EQ_BASE = 1850;                               // bottom of the equalizer bars
+const SPEAKERS = [ { x: 300, y: 1650 }, { x: 1323, y: 1650 } ]; // base of each speaker
+const SQUASH = 0.07;                                // speaker squash and stretch amount
+const MARQUEE_DROP = 0;                             // raise this number to move the titles lower
+const FADE = 130;                                   // width of the feathered marquee edges
 const SPIN = 200;                                   // degrees per second (33 rpm)
 
 /* ============ CODE ============ */
@@ -47,20 +52,37 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const pct = (x, y) => `${x / W * 100}% ${y / H * 100}%`;
 const missing = [];
 
-function layer(name, origin) {
+function layer(name, origin, parent = stage) {
   const img = new Image();
   img.alt = ""; img.draggable = false;
   img.onerror = () => { missing.push(img.getAttribute("src")); statusEl.textContent = "Couldn’t load: " + missing.join(", "); };
   img.src = name + ".png";
   if (origin) img.style.transformOrigin = origin;
-  stage.appendChild(img);
+  parent.appendChild(img);
   return img;
 }
 
 layer("layer01-BoilerRoom_background");
-layer("layer02-BoilerRoom_speakers");
-const notes = layer("layer03-BoilerRoom_notes", "50% 45%");
-layer("layer04-BoilerRoom_booth");
+
+// A part and its glow share one wrapper, so the glow follows every movement
+function part(num, name, origin, parent = stage) {
+  const box = document.createElement("div");
+  if (origin) box.style.transformOrigin = origin;
+  parent.appendChild(box);
+  layer(`layer${num}-BoilerRoom_${name}`, null, box);
+  box.glow = layer(`layer${num}-BoilerRoom_glow-${name}`, null, box);
+  return box;
+}
+
+// Each speaker is one half of the layer, squashing from its own base
+const speakers = SPEAKERS.map((p, i) => {
+  const half = document.createElement("div");
+  half.style.clipPath = i ? "inset(0 0 0 50%)" : "inset(0 50% 0 0)";
+  stage.appendChild(half);
+  return part("02", "speakers", pct(p.x, p.y), half);
+});
+const notes = part("03", "notes", "50% 45%");
+const booth = part("04", "booth");
 const eq = layer("layer04-BoilerRoom_equalizer", pct(812, EQ_BASE));
 layer("layer05-BoilerRoom_discs");
 // One spinning, elliptical cut-out per disc
@@ -71,17 +93,26 @@ const discs = DISCS.map(d => {
 });
 const knob = layer("layer06-BoilerRoom_crossfader");
 layer("layer07-BoilerRoom_logo");
-layer("layer08-BoilerRoom_DJbody");
-const leftArm = layer("layer09-BoilerRoom_DJleftarm", pct(L_SHOULDER.x, L_SHOULDER.y));
-const rightArm = layer("layer09-BoilerRoom_DJrightarm", pct(R_SHOULDER.x, R_SHOULDER.y));
-const head = layer("layer10-BoilerRoom_DJhead", pct(NECK.x, NECK.y));
+const djBody = part("08", "DJbody");
+const leftArm = part("09", "DJleftarm", pct(L_SHOULDER.x, L_SHOULDER.y));
+const rightArm = part("09", "DJrightarm", pct(R_SHOULDER.x, R_SHOULDER.y));
+const head = part("10", "DJhead", pct(NECK.x, NECK.y));
 const glow = layer("layer11-BoilerRoom_glow");
 
 // Marquee: covers the painted "Now Playing" and scrolls text along the same curve
 stage.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}">
   <path d="M385 1965 Q812 2105 1270 1965 L1185 2135 Q812 2245 450 2135 Z" fill="#5357ad"/>
-  <path id="curve" d="M400 2050 Q812 2230 1255 2050" fill="none"/>
-  <text font-size="120" font-weight="700" fill="#aac4ff"><textPath href="#curve" id="marquee">NOW PLAYING</textPath></text>
+  <defs>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="400" x2="1225" y1="0" y2="0">
+      <stop offset="0" stop-color="#000"/><stop offset="${FADE / 825}" stop-color="#fff"/>
+      <stop offset="${1 - FADE / 825}" stop-color="#fff"/><stop offset="1" stop-color="#000"/>
+    </linearGradient>
+    <mask id="edges" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">
+      <path d="M385 1965 Q812 2105 1270 1965 L1185 2135 Q812 2245 450 2135 Z" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <path id="curve" d="M400 ${2085 + MARQUEE_DROP} Q812 ${2240 + MARQUEE_DROP} 1225 ${2085 + MARQUEE_DROP}" fill="none"/>
+  <g mask="url(#edges)"><text font-size="105" font-weight="700" fill="#aac4ff"><textPath href="#curve" id="marquee">NOW PLAYING</textPath></text></g>
 </svg>`);
 const marquee = document.getElementById("marquee");
 
@@ -203,7 +234,7 @@ function band(lo, hi, attack = 0.7, release = 0.15) {
 const kick = band(40, 140), snare = band(300, 2000), hats = band(4000, 10000, 0.8, 0.25), body = band(140, 600, 0.3, 0.08);
 
 /* ---------- Animation ---------- */
-let last = 0, offset = null, sway = 0, swayTo = 0, nextSway = 0;
+let last = 0, squash = 0, bounce = 0, offset = null, sway = 0, swayTo = 0, nextSway = 0;
 
 function frame(now) {
   const t = now / 1000, dt = Math.min(t - last, 0.05); last = t;
@@ -212,7 +243,19 @@ function frame(now) {
   const px = stage.clientWidth / W;
 
   head.style.transform = `translate(0, ${k * 22 * px}px) rotate(${-k * 4}deg)`;
+
+  // A springy follow of the kick: squashes on the hit, then overshoots into a stretch
+  bounce += ((k - squash) * 420 - bounce * 16) * dt;
+  squash += bounce * dt;
+  speakers.forEach(sp => sp.style.transform = `scale(${1 + squash * SQUASH * 0.7}, ${1 - squash * SQUASH})`);
+
   notes.style.transform = `scale(${1 + s * 0.045})`;
+  notes.glow.style.opacity = s > 0.4 ? 1 : 0;   // hard flash between neutral and glow
+
+  const lit = (el, v) => el.style.opacity = playing ? 0.15 + v * 0.85 : 0;
+  speakers.forEach(sp => lit(sp.glow, k));
+  lit(booth.glow, b); lit(djBody.glow, b); lit(head.glow, k);
+  lit(leftArm.glow, s); lit(rightArm.glow, s);
   glow.style.opacity = 0.45 + b * 0.55;
   glow.style.filter = `brightness(${1 + b * 0.4})`;
   eq.style.transform = `scaleY(${0.8 + h * 0.3})`;
