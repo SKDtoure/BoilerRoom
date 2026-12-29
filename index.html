@@ -44,11 +44,12 @@ const SQUASH = 0.07;                                // speaker squash and stretc
 const MARQUEE_DROP = 0;                             // raise this number to move the titles lower
 const FADE = 130;                                   // width of the feathered marquee edges
 const SPIN = 200;
-const PARALLAX = 1;                                 // 0 = off, 2 = twice as deep
+let PARALLAX = 1;                                   // 0 = off, 2 = twice as deep
 const TILT_RANGE = 20;                              // degrees of tilt for the full effect
 const SMOKE_SECONDS = 14;                           // time for a puff to rise; higher = gentler
 const SMOKE_STRENGTH = 0.65;
 // Top surface of the booth, where the gloss appears
+const GLOSS_X = 0, GLOSS_Y = 0;                     // nudge the gloss: + is right / down
 const BOOTH_TOP = [[255,1698],[420,1755],[812,1806],[1100,1772],[1368,1698],[1540,1968],[1200,2140],[812,2212],[420,2140],[85,1968]];                                   // degrees per second (33 rpm)
 
 /* ============ CODE ============ */
@@ -98,7 +99,7 @@ const discs = DISCS.map(d => {
   return img;
 });
 const gloss = document.createElement("div");
-gloss.style.cssText = `clip-path:polygon(${BOOTH_TOP.map(p => `${p[0] / W * 100}% ${p[1] / H * 100}%`)});mix-blend-mode:screen;background-size:300% 100%;background-image:linear-gradient(105deg,transparent 40%,#40e0ff30 45%,#ffffff70 49%,#ff60d038 53%,#ffd04020 56%,transparent 61%)`;
+gloss.style.cssText = `clip-path:polygon(${BOOTH_TOP.map(p => `${(p[0] + GLOSS_X) / W * 100}% ${(p[1] + GLOSS_Y) / H * 100}%`)});mix-blend-mode:screen;background-size:300% 100%;background-image:linear-gradient(105deg,transparent 40%,#40e0ff30 45%,#ffffff70 49%,#ff60d038 53%,#ffd04020 56%,transparent 61%)`;
 stage.appendChild(gloss);
 const knob = layer("layer06-BoilerRoom_crossfader");
 // Marquee: covers the painted "Now Playing" and scrolls text along the same curve
@@ -353,9 +354,11 @@ requestAnimationFrame(frame);
 
 /* ---------- Alignment helper: add ?edit to the address ---------- */
 if (new URLSearchParams(location.search).has("edit")) {
+  PARALLAX = 0;   // hold the layers still while lining up
   const dot = p => `<circle cx="${p.x}" cy="${p.y}" r="14" fill="#0f8"/>`;
   stage.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 ${W} ${H}" fill="none" stroke="#0f8" stroke-width="4">
     <path d="M${SLOT.left} ${SLOT.y}H${SLOT.right}"/>
+    <polygon points="${BOOTH_TOP.map(p => [p[0] + GLOSS_X, p[1] + GLOSS_Y])}" stroke="#ff0"/>
     ${DISCS.map(d => `<ellipse cx="${d.x}" cy="${d.y}" rx="${d.rx}" ry="${d.ry}"/>`).join("")}
     ${[HAND, R_SHOULDER, L_SHOULDER, NECK].map(dot).join("")}</svg>`);
   stage.addEventListener("pointerdown", e => {
